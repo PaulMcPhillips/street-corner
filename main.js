@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=9bc32ca9bb';
+import createGame from './game.js?v=b6e65b66c7';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=9bc32ca9bb'));
+  () => new Worker('worker.js?v=b6e65b66c7'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -85,8 +85,8 @@ async function startSound() {
     const all = limiter(context);
     startMusic(context, all.into);                                    // before the first "await": a phone allows it only inside the click
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=9bc32ca9bb').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=9bc32ca9bb')]);
+      fetch('audio.wasm?v=b6e65b66c7').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=b6e65b66c7')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, test: options.has('test') } });
     node.connect(all.into);
     sound.node = node;
@@ -155,14 +155,14 @@ function fitScreen() {
 new ResizeObserver(() => wantedSize = true).observe(canvas);
 
 // ------------------------------------------------------------------ money and pocket: they stay in the storage of this browser
-// One line of numbers: the money, the largest health, and the count of each product. Then "car" and its place, if he has one. A line from before the shop has only the money.
+// One line of numbers: the money, the largest health, and the count of each product. Then "car" and its place, if he has one, and "day" with the clock and the debt. A line from before the shop has only the money.
 const PURSE = options.has('test') ? 'street-corner-test-money' : 'street-corner-money';
 const SETTINGS = options.has('test') ? 'street-corner-test-settings' : 'street-corner-settings';   // "music 1". "New game" keeps it
 let saved = '', liked = '', saveTime = 0;
 function loadPurse() {
   let text = '';
   try { text = localStorage.getItem(PURSE) ?? ''; } catch {}                      // a private window can refuse this
-  if (!/^[0-9. ]{1,100}( car( -?[0-9.]{1,12}){3})?$/.test(text)) text = '';
+  if (!/^[0-9. ]{1,100}( car( -?[0-9.]{1,12}){3})?( day( [0-9]{1,9}){5})?$/.test(text)) text = '';
   putLine(text);
   if (text) game._webLoad();
   saved = text;
@@ -307,6 +307,7 @@ play.addEventListener('click', () => {
   full.hidden = !canFill;
   musicButton.hidden = false;
   playing = true;
+  game._webPlay();
   try { sessionStorage.removeItem('street-corner-retry'); } catch {}
   useTouch(document.body.classList.contains('touch'));    // show the circle now, if this is a touch screen
   canvas.focus();
@@ -333,7 +334,7 @@ canvas.addEventListener('webglcontextlost', e => {
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=9bc32ca9bb`,
+    locateFile: name => `${name}?v=b6e65b66c7`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
@@ -358,8 +359,9 @@ canvas.addEventListener('webglcontextlost', e => {
 
   const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
   const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
+  if (options.has('test')) game._webDay(Number(options.get('day') ?? 0));     // in a test, normally no evening comes
   loadPurse();
-  if (options.has('test') && options.has('work')) game._webWork(...[0, 1, 2, 3, 4, 5, 6].map(i => Number(options.get('work').split(',')[i] ?? 0)));
+  if (options.has('test') && options.has('work')) game._webWork(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => Number(options.get('work').split(',')[i] ?? (i === 7 ? -1 : 0))));
   if (!game._webInit(seed, x, z, yaw)) {
     problems.push('the browser stopped the graphics during the start');
     return fail('The graphics card stopped the game during the start. Please close other tabs and reload the page.');
