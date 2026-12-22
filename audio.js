@@ -9,9 +9,11 @@ registerProcessor('street-sound', class extends AudioWorkletProcessor {
     this.wasm = new WebAssembly.Instance(module, imports).exports;
     this.wasm._initialize?.();
     this.wasm.start(sampleRate);
+    this.test = processorOptions.test;                       // a test wants to know which recorded sounds the game used
     this.port.onmessage = ({ data }) => {
       new Uint8Array(this.wasm.memory.buffer).set(data, this.wasm.frame());
       this.wasm.push();
+      if (this.test) this.port.postMessage([this.wasm.clips(), this.wasm.recorded()]);
     };
   }
   process(inputs, [[left, right]]) {

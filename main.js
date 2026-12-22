@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=102ccf5512';
+import createGame from './game.js?v=1610a74115';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=102ccf5512'));
+  () => new Worker('worker.js?v=1610a74115'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -85,12 +85,13 @@ async function startSound() {
     const all = limiter(context);
     startMusic(context, all.into);                                    // before the first "await": a phone allows it only inside the click
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=102ccf5512').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=102ccf5512')]);
-    const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
+      fetch('audio.wasm?v=1610a74115').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=1610a74115')]);
+    const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, test: options.has('test') } });
     node.connect(all.into);
     sound.node = node;
     if (options.has('test')) {                             // the test reads the loudness here
+      node.port.onmessage = ({ data }) => window.fightSounds = data;     // [recordings, how often the game asked for one]
       const meter = window.meter = new AnalyserNode(context, { fftSize: 2048 });
       node.connect(meter);
       const other = window.musicMeter = new AnalyserNode(context, { fftSize: 2048 });
@@ -331,7 +332,7 @@ canvas.addEventListener('webglcontextlost', e => {
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=102ccf5512`,
+    locateFile: name => `${name}?v=1610a74115`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
