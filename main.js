@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=d11e1fdb6b';
+import createGame from './game.js?v=4f223165f1';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=d11e1fdb6b'));
+  () => new Worker('worker.js?v=4f223165f1'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -65,26 +65,77 @@ function makePeople() {
 
 // ------------------------------------------------------------------ sound (see audio.js)
 let sound = null;         // { context, node }
+// The soft limit of the phone (MusicPlayer::mix): below 0.75 nothing changes. Above it, the curve becomes flat and never reaches 1.
+// A WaveShaper reads its curve only from -1 to 1. So the sound first becomes 4 times quieter, and the curve is made for -4 to 4.
+function limiter(context) {
+  const SIZE = 16385, curve = new Float32Array(SIZE);
+  for (let i = 0; i < SIZE; i++) {
+    const x = (i / (SIZE - 1) * 2 - 1) * 4, a = Math.abs(x);
+    curve[i] = a > 0.75 ? Math.sign(x) * (0.75 + 0.25 * (1 - 1 / (1 + (a - 0.75) * 4))) : x;
+  }
+  const into = new GainNode(context, { gain: 0.25 }), shape = new WaveShaperNode(context, { curve });
+  into.connect(shape).connect(context.destination);
+  return { into, out: shape };
+}
 async function startSound() {
   try {
     const context = new AudioContext({ latencyHint: 'interactive' });   // a browser allows sound only after a click or a key
     context.resume();
     sound = { context, node: null };
+    const all = limiter(context);
+    startMusic(context, all.into);                                    // before the first "await": a phone allows it only inside the click
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=d11e1fdb6b').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=d11e1fdb6b')]);
+      fetch('audio.wasm?v=4f223165f1').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=4f223165f1')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
-    node.connect(context.destination);
+    node.connect(all.into);
     sound.node = node;
     if (options.has('test')) {                             // the test reads the loudness here
       const meter = window.meter = new AnalyserNode(context, { fftSize: 2048 });
       node.connect(meter);
+      const other = window.musicMeter = new AnalyserNode(context, { fftSize: 2048 });
+      decks.forEach(d => d.gain.connect(other));
+      all.out.connect(window.allMeter = new AnalyserNode(context, { fftSize: 2048 }));
     }
   } catch (e) { console.warn('no sound:', e); }            // the game also works without sound
 }
 function sendSound(bytes) {
   if (sound?.node && sound.context.state === 'running') sound.node.port.postMessage(bytes, [bytes.buffer]);
 }
+
+// ------------------------------------------------------------------ music
+// Two players, one for each "deck" of the game (see music.h). An <audio> element loads its file while it plays,
+// so the music does not make the start slower, and a track that never plays is never loaded.
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+const decks = [];
+function startMusic(context, output) {
+  for (let i = 0; i < 2; i++) {
+    const audio = new Audio(SILENCE), gain = new GainNode(context, { gain: 0 });
+    context.createMediaElementSource(audio).connect(gain).connect(output);
+    audio.play().catch(() => {});                          // the click now also allows this element to play later
+    decks.push({ audio, gain, serial: 0, playing: false });
+  }
+  game._webMusicStart();                                   // the first track starts now, and not behind the start page
+}
+function text(at) { let s = ''; while (game.HEAPU8[at]) s += String.fromCharCode(game.HEAPU8[at++]); return s; }
+function playMusic() {
+  decks.forEach((d, i) => {
+    const track = game._webMusicDeck(i, 0), serial = game._webMusicDeck(i, 1);
+    if (track < 0) { if (d.playing) { d.audio.pause(); d.playing = false; } return; }
+    if (serial !== d.serial) {
+      d.serial = serial; d.playing = true;
+      d.audio.src = `${text(game._webMusicFile(track))}.m4a?v=9e88aa8666`;    // a new source starts at its beginning
+      d.audio.play().catch(e => { if (e.name !== 'AbortError') console.warn('no music:', e); });
+    }
+    d.gain.gain.setTargetAtTime(game._webMusicDeck(i, 2), sound.context.currentTime, 0.02);
+  });
+  musicButton.setAttribute('aria-pressed', !!game._webMusicOn());
+}
+function pauseMusic(pause) {
+  for (const d of decks) if (d.playing) { if (pause) d.audio.pause(); else d.audio.play().catch(() => {}); }
+}
+const musicButton = $('music');
+musicButton.addEventListener('click', () => { game._webMusicSwitch(); canvas.focus(); });
 
 // ------------------------------------------------------------------ screen
 let ratio = 1;            // canvas pixels for one CSS pixel
@@ -105,24 +156,32 @@ new ResizeObserver(() => wantedSize = true).observe(canvas);
 // ------------------------------------------------------------------ money and pocket: they stay in the storage of this browser
 // One line of numbers: the money, the largest health, and the count of each product. A line from before the shop has only the money.
 const PURSE = options.has('test') ? 'street-corner-test-money' : 'street-corner-money';
-let saved = '', saveTime = 0;
+const SETTINGS = options.has('test') ? 'street-corner-test-settings' : 'street-corner-settings';   // "music 1". "New game" keeps it
+let saved = '', liked = '', saveTime = 0;
 function loadPurse() {
   let text = '';
   try { text = localStorage.getItem(PURSE) ?? ''; } catch {}                      // a private window can refuse this
   if (!/^[0-9. ]{1,100}$/.test(text)) text = '';
-  const at = game._webLine();
-  for (let i = 0; i <= text.length; i++) game.HEAPU8[at + i] = text.charCodeAt(i) || 0;   // the 0 ends the text
+  putLine(text);
   if (text) game._webLoad();
   saved = text;
+  try { liked = localStorage.getItem(SETTINGS) ?? ''; } catch {}
+  if (/^music [01]$/.test(liked)) { putLine(liked); game._webLoadSettings(); }
+}
+function putLine(text) {
+  const at = game._webLine();
+  for (let i = 0; i <= text.length; i++) game.HEAPU8[at + i] = text.charCodeAt(i) || 0;   // the 0 ends the text
 }
 function savePurse() {
   if (!playing) return;
-  game._webSave();
-  let text = '';
-  for (let at = game._webLine(); game.HEAPU8[at]; at++) text += String.fromCharCode(game.HEAPU8[at]);
-  if (text === saved) return;
-  saved = text;
-  try { localStorage.setItem(PURSE, text); } catch {}
+  try {
+    game._webSave();
+    let now = text(game._webLine());
+    if (now !== saved) localStorage.setItem(PURSE, saved = now);
+    game._webSaveSettings();
+    now = text(game._webLine());
+    if (now !== liked) localStorage.setItem(SETTINGS, liked = now);
+  } catch {}
 }
 addEventListener('pagehide', savePurse);
 
@@ -135,6 +194,7 @@ function frame(now) {
   turnWithKeys(now);
   const drawn = game._webFrame(now);
   if (now - saveTime > 250) { saveTime = now; savePurse(); }
+  if (decks.length) playMusic();
   if (!ready) {
     const n = game._webWaiting();
     mostWaiting = Math.max(mostWaiting, n);
@@ -170,7 +230,7 @@ function useTouch(on) {                                    // the circle and the
   document.body.classList.toggle('touch', on);
   game?._webControls(on && playing ? 1 : 0);
 }
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyB', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Enter', 'NumpadEnter', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyB', 'KeyM', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Enter', 'NumpadEnter', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', e => {
   // "code" is the place of the key, so WASD also works on a keyboard with other letters.
   if (!playing || !GAME_KEYS.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -181,6 +241,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') game._webJump();
   if (e.code === 'KeyF') game._webAct();
   if (e.code.endsWith('Enter')) game._webEnter();
+  if (e.code === 'KeyM') game._webMusicSwitch();
   if (e.code === 'KeyB') game._webPocket(-1);
   if (e.code.startsWith('Digit')) game._webPocket(e.code.slice(5) - 1);
   sendKeys();
@@ -225,6 +286,7 @@ function release() {                                       // nobody holds a key
 addEventListener('blur', release);
 document.addEventListener('visibilitychange', () => {
   release();
+  pauseMusic(document.hidden);
   if (document.hidden) sound?.context.suspend();
   else { sound?.context.resume(); game?._webResume(); }
 });
@@ -241,6 +303,7 @@ full.addEventListener('click', () => {
 play.addEventListener('click', () => {
   start.hidden = true;
   full.hidden = !canFill;
+  musicButton.hidden = false;
   playing = true;
   try { sessionStorage.removeItem('street-corner-retry'); } catch {}
   useTouch(document.body.classList.contains('touch'));    // show the circle now, if this is a touch screen
@@ -268,7 +331,7 @@ canvas.addEventListener('webglcontextlost', e => {
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=d11e1fdb6b`,
+    locateFile: name => `${name}?v=4f223165f1`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,

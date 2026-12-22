@@ -10,7 +10,7 @@
 <meta property="og:description" content="Walk, run, climb and box your way around an endless wet British town.">
 <meta property="og:image" content="https://paulmcphillips.github.io/street-corner/preview.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161c'/%3E%3Cpath d='M15 28V9h2v19z' fill='%23777d88'/%3E%3Ccircle cx='16' cy='8' r='4.5' fill='%23ffb765'/%3E%3C/svg%3E">
-<link rel="preload" href="game.wasm?v=d11e1fdb6b" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="game.wasm?v=4f223165f1" as="fetch" type="application/wasm" crossorigin>
 <style>
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d0e12 }
@@ -34,23 +34,28 @@
   #play { position: relative; overflow: hidden; width: 100%; min-height: 52px; border: 0; border-radius: 8px; cursor: pointer;
           font: 650 17px system-ui, sans-serif; color: #1b1206; background: #ffb765 }
   #play:disabled { cursor: default; color: #f1ece4; background: rgba(255, 255, 255, .12) }
-  #play:focus-visible, #full:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+  #play:focus-visible, #full:focus-visible, #music:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
   #bar { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); transition: transform .3s; background: rgba(255, 183, 101, .38) }
   #play:not(:disabled) #bar { display: none }
   #label { position: relative }
   #error { color: #ffb0a0 }
   #details { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, monospace; color: #cfc9c0; -webkit-user-select: text; user-select: text }
   #error:empty { display: none }
-  #full { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: 44px; height: 44px;
+  #full, #music { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: 44px; height: 44px;
           border: 0; border-radius: 50%; background: rgba(0, 0, 0, .25); cursor: pointer; opacity: .75 }
-  #full[hidden] { display: none }
-  #full svg { width: 20px; display: block; margin: auto; fill: none; stroke: #fff; stroke-width: 2 }
+  #music { top: calc(62px + env(safe-area-inset-top, 0px)) }
+  #full[hidden] + #music { top: calc(10px + env(safe-area-inset-top, 0px)) }
+  #full[hidden], #music[hidden] { display: none }
+  #music[aria-pressed=true] .off { display: none }
+  #music[aria-pressed=false] svg { opacity: .6 }
+  #full svg, #music svg { width: 20px; display: block; margin: auto; fill: none; stroke: #fff; stroke-width: 2 }
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0" aria-label="The game"></canvas>
 <div id="inset"></div>
 <button id="full" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 20 20"><path d="M2 7V2h5M13 2h5v5M18 13v5h-5M7 18H2v-5"/></svg></button>
+<button id="music" aria-label="Music" title="Music (M)" aria-pressed="true" hidden><svg viewBox="0 0 20 20"><path d="M7 15.5V4.5l9-2v11"/><circle cx="5" cy="15.5" r="2"/><circle cx="14" cy="13.5" r="2"/><path class="off" d="M2.5 2.5l15 15"/></svg></button>
 <main id="start">
   <div id="card">
     <h1>Street Corner</h1>
@@ -61,6 +66,7 @@
       <dt><kbd>Left click</kbd></dt><dd>Punch</dd>
       <dt><kbd>F</kbd></dt><dd>Take or deliver a parcel, or buy in the shop</dd>
       <dt><kbd>B</kbd></dt><dd>Open your pocket. Press a number to eat or drink</dd>
+      <dt><kbd>M</kbd></dt><dd>Music on or off</dd>
       <dt><kbd>Right drag</kbd></dt><dd>Turn the camera, or use <kbd>Q</kbd> and <kbd>E</kbd></dd>
     </dl>
     <dl id="finger">
@@ -76,6 +82,6 @@
     <pre id="details"></pre>
   </div>
 </main>
-<script type="module" src="main.js?v=d11e1fdb6b"></script>
+<script type="module" src="main.js?v=4f223165f1"></script>
 </body>
 </html>
