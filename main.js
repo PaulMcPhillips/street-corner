@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=ebbc20de9b';
+import createGame from './game.js?v=fb360d704d';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=ebbc20de9b'));
+  () => new Worker('worker.js?v=fb360d704d'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -85,8 +85,8 @@ async function startSound() {
     const all = limiter(context);
     startMusic(context, all.into);                                    // before the first "await": a phone allows it only inside the click
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=ebbc20de9b').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=ebbc20de9b')]);
+      fetch('audio.wasm?v=fb360d704d').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=fb360d704d')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, test: options.has('test') } });
     node.connect(all.into);
     sound.node = node;
@@ -334,7 +334,7 @@ canvas.addEventListener('webglcontextlost', e => {
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=ebbc20de9b`,
+    locateFile: name => `${name}?v=fb360d704d`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
