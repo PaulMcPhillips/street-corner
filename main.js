@@ -1,10 +1,10 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=b6245cdcde';
+import createGame from './game.js?v=a5f69a3196';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
 const options = new URLSearchParams(location.search);      // only for tests: ?test&start=x,z,yaw&luck=1,1,1&seed=5
-const PEOPLE = 10, JOB_PERSON = 3;                         // see People in character_mesh.h and blob.h
+const JOB_PERSON = 3;                                      // see blob.h
 
 const NO_WEBGL = 'This browser cannot show the game. It needs WebGL 2. Please try a new version of Chrome, Edge, Firefox or Safari.';
 
@@ -12,12 +12,20 @@ let game;                 // the WebAssembly program. Its functions have a "_" i
 let playing = false;      // false while the start page is open
 let failed = false;
 
+// The game writes its log here. Errors also show on the page, so that a player can tell us what happened.
+const problems = [];
+let card = '';                                             // name of the graphics card
+function log(line) {
+  console.log(line);
+  if (line.startsWith('ERROR')) problems.push(line.slice(7));
+}
 function fail(text) {
   if (failed) return;
   failed = true;
   start.hidden = false;
   play.hidden = true;
   $('error').textContent = text;
+  if (problems.length) $('details').textContent = [...problems.slice(0, 4), card].join('\n').slice(0, 900);
 }
 function progress(share) {                                 // 0..1
   $('bar').style.transform = `scaleX(${share})`;
@@ -33,12 +41,13 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=b6245cdcde'));
+  () => new Worker('worker.js?v=a5f69a3196'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
 function makePeople() {
   return new Promise(resolve => {
+    const PEOPLE = game._webPeople();
     let next = 0, done = 0;
     const give = w => { if (next < PEOPLE) w.postMessage([JOB_PERSON, next++, 0, 0]); };
     for (const w of workers) {
@@ -62,8 +71,8 @@ async function startSound() {
     context.resume();
     sound = { context, node: null };
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=b6245cdcde').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=b6245cdcde')]);
+      fetch('audio.wasm?v=a5f69a3196').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=a5f69a3196')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
     node.connect(context.destination);
     sound.node = node;
@@ -211,17 +220,20 @@ play.addEventListener('click', () => {
 
 // ------------------------------------------------------------------ start
 useTouch(matchMedia('(pointer: coarse)').matches);
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics card stopped the game. Please reload the page.'); });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problems.push(e.statusMessage || 'graphics lost'), fail('The graphics card stopped the game. Please reload the page.'); });
 
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=b6245cdcde`,
+    locateFile: name => `${name}?v=a5f69a3196`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
+    print: log, printErr: log,
   });
   if (!game._webBegin()) return fail(NO_WEBGL);
+  const gl = canvas.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+  card = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '';
   performance.mark('people and shaders');
   // The workers make the people while the graphics driver compiles the shaders. The first visit takes the longest:
   // after that, the browser remembers the shaders.
@@ -238,7 +250,11 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The
 
   const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
   const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
-  if (!game._webInit(seed, x, z, yaw)) return fail('The graphics card could not start the game. Please try another browser.');
+  if (!game._webInit(seed, x, z, yaw)) {
+    problems.push('the browser stopped the graphics during the start');
+    return fail('The graphics card stopped the game during the start. Please close other tabs and reload the page.');
+  }
+  if (problems.some(p => p.startsWith('link'))) return fail('The graphics card cannot run a part of this game. Please send us this text:');
   performance.mark('town');
   progress(0.85);
   if (options.has('luck')) game._webLuck(...options.get('luck').split(',').map(Number));

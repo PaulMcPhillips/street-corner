@@ -10,7 +10,7 @@
 <meta property="og:description" content="Walk, run, climb and box your way around an endless wet British town.">
 <meta property="og:image" content="https://paulmcphillips.github.io/street-corner/preview.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161c'/%3E%3Cpath d='M15 28V9h2v19z' fill='%23777d88'/%3E%3Ccircle cx='16' cy='8' r='4.5' fill='%23ffb765'/%3E%3C/svg%3E">
-<link rel="preload" href="game.wasm?v=b6245cdcde" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="game.wasm?v=a5f69a3196" as="fetch" type="application/wasm" crossorigin>
 <style>
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d0e12 }
@@ -39,6 +39,7 @@
   #play:not(:disabled) #bar { display: none }
   #label { position: relative }
   #error { color: #ffb0a0 }
+  #details { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, monospace; color: #cfc9c0; -webkit-user-select: text; user-select: text }
   #error:empty { display: none }
   #full { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); width: 44px; height: 44px;
           border: 0; border-radius: 50%; background: rgba(0, 0, 0, .25); cursor: pointer; opacity: .75 }
@@ -68,8 +69,9 @@
     </dl>
     <button id="play" disabled><span id="bar"></span><span id="label">Loading</span></button>
     <p id="error" role="alert"></p>
+    <pre id="details"></pre>
   </div>
 </main>
-<script type="module" src="main.js?v=b6245cdcde"></script>
+<script type="module" src="main.js?v=a5f69a3196"></script>
 </body>
 </html>
