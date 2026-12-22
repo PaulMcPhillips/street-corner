@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=4f223165f1';
+import createGame from './game.js?v=102ccf5512';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=4f223165f1'));
+  () => new Worker('worker.js?v=102ccf5512'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -85,8 +85,8 @@ async function startSound() {
     const all = limiter(context);
     startMusic(context, all.into);                                    // before the first "await": a phone allows it only inside the click
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=4f223165f1').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=4f223165f1')]);
+      fetch('audio.wasm?v=102ccf5512').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=102ccf5512')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
     node.connect(all.into);
     sound.node = node;
@@ -124,7 +124,7 @@ function playMusic() {
     if (track < 0) { if (d.playing) { d.audio.pause(); d.playing = false; } return; }
     if (serial !== d.serial) {
       d.serial = serial; d.playing = true;
-      d.audio.src = `${text(game._webMusicFile(track))}.m4a?v=9e88aa8666`;    // a new source starts at its beginning
+      d.audio.src = `${text(game._webMusicFile(track))}.m4a?v=50e2173a75`;    // a new source starts at its beginning
       d.audio.play().catch(e => { if (e.name !== 'AbortError') console.warn('no music:', e); });
     }
     d.gain.gain.setTargetAtTime(game._webMusicDeck(i, 2), sound.context.currentTime, 0.02);
@@ -331,7 +331,7 @@ canvas.addEventListener('webglcontextlost', e => {
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=4f223165f1`,
+    locateFile: name => `${name}?v=102ccf5512`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
@@ -357,7 +357,7 @@ canvas.addEventListener('webglcontextlost', e => {
   const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
   const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
   loadPurse();
-  if (options.has('test') && options.has('work')) game._webWork(...options.get('work').split(',').map(Number));
+  if (options.has('test') && options.has('work')) game._webWork(...[0, 1, 2, 3, 4, 5].map(i => Number(options.get('work').split(',')[i] ?? 0)));
   if (!game._webInit(seed, x, z, yaw)) {
     problems.push('the browser stopped the graphics during the start');
     return fail('The graphics card stopped the game during the start. Please close other tabs and reload the page.');
