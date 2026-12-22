@@ -1,6 +1,6 @@
 // worker.js - runs worker.wasm on its own thread. The page sends a job, and the worker sends the bytes of the result back.
 const ready = (async () => {
-  const module = await WebAssembly.compileStreaming(fetch('worker.wasm?v=b6e65b66c7'));
+  const module = await WebAssembly.compileStreaming(fetch('worker.wasm?v=ebbc20de9b'));
   // The program needs a few system functions (for example "the memory has grown"). Here they do nothing
   // and answer with an error number.
   const imports = {};
