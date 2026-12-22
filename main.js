@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=a5f69a3196';
+import createGame from './game.js?v=989c7df03c';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=a5f69a3196'));
+  () => new Worker('worker.js?v=989c7df03c'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -71,8 +71,8 @@ async function startSound() {
     context.resume();
     sound = { context, node: null };
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=a5f69a3196').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=a5f69a3196')]);
+      fetch('audio.wasm?v=989c7df03c').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=989c7df03c')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
     node.connect(context.destination);
     sound.node = node;
@@ -102,6 +102,20 @@ function fitScreen() {
 }
 new ResizeObserver(() => wantedSize = true).observe(canvas);
 
+// ------------------------------------------------------------------ money: it stays in the storage of this browser
+const PURSE = options.has('test') ? 'street-corner-test-money' : 'street-corner-money';
+let saved = 0;
+function loadMoney() {
+  try { saved = Math.min(parseInt(localStorage.getItem(PURSE), 10) || 0, 1e9); } catch {}   // a private window can refuse this
+  game._webSetMoney(saved);
+}
+function saveMoney() {
+  const money = game._webMoney();
+  if (money === saved) return;
+  saved = money;
+  try { localStorage.setItem(PURSE, money); } catch {}
+}
+
 // ------------------------------------------------------------------ frames
 let ready = false, mostWaiting = 0;
 function frame(now) {
@@ -110,6 +124,7 @@ function frame(now) {
   if (wantedSize) fitScreen();                             // here, and not in the observer: a new size clears the canvas
   turnWithKeys(now);
   const drawn = game._webFrame(now);
+  saveMoney();
   if (!ready) {
     const n = game._webWaiting();
     mostWaiting = Math.max(mostWaiting, n);
@@ -145,7 +160,7 @@ function useTouch(on) {                                    // the circle and the
   document.body.classList.toggle('touch', on);
   game?._webControls(on && playing ? 1 : 0);
 }
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', e => {
   // "code" is the place of the key, so WASD also works on a keyboard with other letters.
   if (!playing || !GAME_KEYS.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -154,6 +169,7 @@ addEventListener('keydown', e => {
   useTouch(false);
   held.add(e.code);
   if (e.code === 'Space') game._webJump();
+  if (e.code === 'KeyF') game._webAct();
   sendKeys();
 });
 addEventListener('keyup', e => { if (held.delete(e.code) && game) sendKeys(); });
@@ -225,7 +241,7 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problems.
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=a5f69a3196`,
+    locateFile: name => `${name}?v=989c7df03c`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
@@ -250,6 +266,8 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problems.
 
   const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
   const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
+  loadMoney();
+  if (options.has('test') && options.has('work')) game._webWork(...options.get('work').split(',').map(Number));
   if (!game._webInit(seed, x, z, yaw)) {
     problems.push('the browser stopped the graphics during the start');
     return fail('The graphics card stopped the game during the start. Please close other tabs and reload the page.');
