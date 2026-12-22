@@ -1,5 +1,5 @@
 // main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
-import createGame from './game.js?v=989c7df03c';
+import createGame from './game.js?v=d11e1fdb6b';
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
@@ -41,7 +41,7 @@ function withBytes(buffer, use) {
 
 // ------------------------------------------------------------------ workers: they build the town (see worker.js)
 const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
-  () => new Worker('worker.js?v=989c7df03c'));
+  () => new Worker('worker.js?v=d11e1fdb6b'));
 for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
 
 // Makes the ten models of the people. Each worker takes the next number when it is free.
@@ -71,8 +71,8 @@ async function startSound() {
     context.resume();
     sound = { context, node: null };
     const [wasm] = await Promise.all([
-      fetch('audio.wasm?v=989c7df03c').then(r => r.arrayBuffer()),
-      context.audioWorklet.addModule('audio.js?v=989c7df03c')]);
+      fetch('audio.wasm?v=d11e1fdb6b').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=d11e1fdb6b')]);
     const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
     node.connect(context.destination);
     sound.node = node;
@@ -102,19 +102,29 @@ function fitScreen() {
 }
 new ResizeObserver(() => wantedSize = true).observe(canvas);
 
-// ------------------------------------------------------------------ money: it stays in the storage of this browser
+// ------------------------------------------------------------------ money and pocket: they stay in the storage of this browser
+// One line of numbers: the money, the largest health, and the count of each product. A line from before the shop has only the money.
 const PURSE = options.has('test') ? 'street-corner-test-money' : 'street-corner-money';
-let saved = 0;
-function loadMoney() {
-  try { saved = Math.min(parseInt(localStorage.getItem(PURSE), 10) || 0, 1e9); } catch {}   // a private window can refuse this
-  game._webSetMoney(saved);
+let saved = '', saveTime = 0;
+function loadPurse() {
+  let text = '';
+  try { text = localStorage.getItem(PURSE) ?? ''; } catch {}                      // a private window can refuse this
+  if (!/^[0-9. ]{1,100}$/.test(text)) text = '';
+  const at = game._webLine();
+  for (let i = 0; i <= text.length; i++) game.HEAPU8[at + i] = text.charCodeAt(i) || 0;   // the 0 ends the text
+  if (text) game._webLoad();
+  saved = text;
 }
-function saveMoney() {
-  const money = game._webMoney();
-  if (money === saved) return;
-  saved = money;
-  try { localStorage.setItem(PURSE, money); } catch {}
+function savePurse() {
+  if (!playing) return;
+  game._webSave();
+  let text = '';
+  for (let at = game._webLine(); game.HEAPU8[at]; at++) text += String.fromCharCode(game.HEAPU8[at]);
+  if (text === saved) return;
+  saved = text;
+  try { localStorage.setItem(PURSE, text); } catch {}
 }
+addEventListener('pagehide', savePurse);
 
 // ------------------------------------------------------------------ frames
 let ready = false, mostWaiting = 0;
@@ -124,7 +134,7 @@ function frame(now) {
   if (wantedSize) fitScreen();                             // here, and not in the observer: a new size clears the canvas
   turnWithKeys(now);
   const drawn = game._webFrame(now);
-  saveMoney();
+  if (now - saveTime > 250) { saveTime = now; savePurse(); }
   if (!ready) {
     const n = game._webWaiting();
     mostWaiting = Math.max(mostWaiting, n);
@@ -160,7 +170,7 @@ function useTouch(on) {                                    // the circle and the
   document.body.classList.toggle('touch', on);
   game?._webControls(on && playing ? 1 : 0);
 }
-const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyF', 'KeyB', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Enter', 'NumpadEnter', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 addEventListener('keydown', e => {
   // "code" is the place of the key, so WASD also works on a keyboard with other letters.
   if (!playing || !GAME_KEYS.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -170,6 +180,9 @@ addEventListener('keydown', e => {
   held.add(e.code);
   if (e.code === 'Space') game._webJump();
   if (e.code === 'KeyF') game._webAct();
+  if (e.code.endsWith('Enter')) game._webEnter();
+  if (e.code === 'KeyB') game._webPocket(-1);
+  if (e.code.startsWith('Digit')) game._webPocket(e.code.slice(5) - 1);
   sendKeys();
 });
 addEventListener('keyup', e => { if (held.delete(e.code) && game) sendKeys(); });
@@ -229,19 +242,33 @@ play.addEventListener('click', () => {
   start.hidden = true;
   full.hidden = !canFill;
   playing = true;
+  try { sessionStorage.removeItem('street-corner-retry'); } catch {}
   useTouch(document.body.classList.contains('touch'));    // show the circle now, if this is a touch screen
   canvas.focus();
   if (!sound) startSound();
+  if (!options.has('test') || options.has('menu')) game._webOpenMenu();   // "Continue" or "New game", if he has money or things
 });
 
 // ------------------------------------------------------------------ start
 useTouch(matchMedia('(pointer: coarse)').matches);
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problems.push(e.statusMessage || 'graphics lost'), fail('The graphics card stopped the game. Please reload the page.'); });
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  // Some browsers start their graphics again a moment after the page opens. Then one new try of the page is enough.
+  try {
+    if (!playing && !failed && !sessionStorage.getItem('street-corner-retry')) {
+      sessionStorage.setItem('street-corner-retry', '1');
+      failed = true;                                       // no message for this try
+      location.reload();
+      return;
+    }
+  } catch {}                                               // no storage: show the message
+  problems.push(e.statusMessage || 'graphics lost'), fail('The graphics card stopped the game. Please reload the page.');
+});
 
 (async () => {
   progress(0.03);
   game = await createGame({
-    locateFile: name => `${name}?v=989c7df03c`,
+    locateFile: name => `${name}?v=d11e1fdb6b`,
     workerCount: workers.length,
     sendJob: (w, job) => workers[w].postMessage(job),
     sendSound,
@@ -266,7 +293,7 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); problems.
 
   const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
   const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
-  loadMoney();
+  loadPurse();
   if (options.has('test') && options.has('work')) game._webWork(...options.get('work').split(',').map(Number));
   if (!game._webInit(seed, x, z, yaw)) {
     problems.push('the browser stopped the graphics during the start');

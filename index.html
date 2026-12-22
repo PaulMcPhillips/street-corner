@@ -10,7 +10,7 @@
 <meta property="og:description" content="Walk, run, climb and box your way around an endless wet British town.">
 <meta property="og:image" content="https://paulmcphillips.github.io/street-corner/preview.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161c'/%3E%3Cpath d='M15 28V9h2v19z' fill='%23777d88'/%3E%3Ccircle cx='16' cy='8' r='4.5' fill='%23ffb765'/%3E%3C/svg%3E">
-<link rel="preload" href="game.wasm?v=989c7df03c" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="game.wasm?v=d11e1fdb6b" as="fetch" type="application/wasm" crossorigin>
 <style>
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d0e12 }
@@ -54,19 +54,21 @@
 <main id="start">
   <div id="card">
     <h1>Street Corner</h1>
-    <p>A wet British town in low sun. It has no end. Follow the arrow to your first job, and watch out for thieves.</p>
+    <p>A wet British town in low sun. It has no end. Follow the arrow to your first job, and watch out for thieves. You can go into every shop.</p>
     <dl id="mouse">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Run. Hold <kbd>Shift</kbd> to walk</dd>
       <dt><kbd>Space</kbd></dt><dd>Jump, vault, climb. Press again in the air to flip or dive</dd>
       <dt><kbd>Left click</kbd></dt><dd>Punch</dd>
-      <dt><kbd>F</kbd></dt><dd>Take, deliver or pick up a parcel</dd>
+      <dt><kbd>F</kbd></dt><dd>Take or deliver a parcel, or buy in the shop</dd>
+      <dt><kbd>B</kbd></dt><dd>Open your pocket. Press a number to eat or drink</dd>
       <dt><kbd>Right drag</kbd></dt><dd>Turn the camera, or use <kbd>Q</kbd> and <kbd>E</kbd></dd>
     </dl>
     <dl id="finger">
       <dt><kbd>Circle</kbd></dt><dd>Drag to move. Drag further to run</dd>
       <dt><kbd>Arrow</kbd></dt><dd>Jump, vault, climb. Press again in the air to flip or dive</dd>
       <dt><kbd>Fist</kbd></dt><dd>Punch</dd>
-      <dt><kbd>Extra button</kbd></dt><dd>Take, deliver or pick up a parcel. It shows when you can use it</dd>
+      <dt><kbd>Extra button</kbd></dt><dd>Take or deliver a parcel, or buy in the shop. It shows when you can use it</dd>
+      <dt><kbd>Small bag</kbd></dt><dd>Open your pocket to eat or drink</dd>
       <dt><kbd>Free screen</kbd></dt><dd>Drag to turn the camera</dd>
     </dl>
     <button id="play" disabled><span id="bar"></span><span id="label">Loading</span></button>
@@ -74,6 +76,6 @@
     <pre id="details"></pre>
   </div>
 </main>
-<script type="module" src="main.js?v=989c7df03c"></script>
+<script type="module" src="main.js?v=d11e1fdb6b"></script>
 </body>
 </html>
