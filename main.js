@@ -1,0 +1,249 @@
+// main.js - loads the game, runs one frame after the other, and sends it the keys, the mouse and the fingers.
+import createGame from './game.js?v=b6245cdcde';
+
+const $ = id => document.getElementById(id);
+const canvas = $('game'), start = $('start'), play = $('play'), label = $('label');
+const options = new URLSearchParams(location.search);      // only for tests: ?test&start=x,z,yaw&luck=1,1,1&seed=5
+const PEOPLE = 10, JOB_PERSON = 3;                         // see People in character_mesh.h and blob.h
+
+const NO_WEBGL = 'This browser cannot show the game. It needs WebGL 2. Please try a new version of Chrome, Edge, Firefox or Safari.';
+
+let game;                 // the WebAssembly program. Its functions have a "_" in front of their names
+let playing = false;      // false while the start page is open
+let failed = false;
+
+function fail(text) {
+  if (failed) return;
+  failed = true;
+  start.hidden = false;
+  play.hidden = true;
+  $('error').textContent = text;
+}
+function progress(share) {                                 // 0..1
+  $('bar').style.transform = `scaleX(${share})`;
+  play.setAttribute('aria-label', `Loading, ${Math.round(share * 100)} %`);
+}
+// Copies bytes into the memory of the game, calls a function with their address, and frees them again.
+function withBytes(buffer, use) {
+  const at = game._malloc(buffer.byteLength);
+  game.HEAPU8.set(new Uint8Array(buffer), at);
+  use(at);
+  game._free(at);
+}
+
+// ------------------------------------------------------------------ workers: they build the town (see worker.js)
+const workers = Array.from({ length: Math.min(Math.max((navigator.hardwareConcurrency || 4) >> 1, 2), 6) },
+  () => new Worker('worker.js?v=b6245cdcde'));
+for (const w of workers) w.onerror = () => fail('A part of the game could not start. Please reload the page.');
+
+// Makes the ten models of the people. Each worker takes the next number when it is free.
+function makePeople() {
+  return new Promise(resolve => {
+    let next = 0, done = 0;
+    const give = w => { if (next < PEOPLE) w.postMessage([JOB_PERSON, next++, 0, 0]); };
+    for (const w of workers) {
+      w.onmessage = ({ data }) => {
+        if (data.error) return fail('A part of the game could not load. Please reload the page.');
+        withBytes(data.bytes, at => game._webPerson(data.job[1], at));
+        done++;
+        give(w);
+        if (done === PEOPLE) resolve();
+      };
+      give(w);
+    }
+  });
+}
+
+// ------------------------------------------------------------------ sound (see audio.js)
+let sound = null;         // { context, node }
+async function startSound() {
+  try {
+    const context = new AudioContext({ latencyHint: 'interactive' });   // a browser allows sound only after a click or a key
+    context.resume();
+    sound = { context, node: null };
+    const [wasm] = await Promise.all([
+      fetch('audio.wasm?v=b6245cdcde').then(r => r.arrayBuffer()),
+      context.audioWorklet.addModule('audio.js?v=b6245cdcde')]);
+    const node = new AudioWorkletNode(context, 'street-sound', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
+    node.connect(context.destination);
+    sound.node = node;
+    if (options.has('test')) {                             // the test reads the loudness here
+      const meter = window.meter = new AnalyserNode(context, { fftSize: 2048 });
+      node.connect(meter);
+    }
+  } catch (e) { console.warn('no sound:', e); }            // the game also works without sound
+}
+function sendSound(bytes) {
+  if (sound?.node && sound.context.state === 'running') sound.node.port.postMessage(bytes, [bytes.buffer]);
+}
+
+// ------------------------------------------------------------------ screen
+let ratio = 1;            // canvas pixels for one CSS pixel
+let wantedSize = true;
+function fitScreen() {
+  wantedSize = false;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  // Very large screens get fewer pixels: the difference is small, and the work for the graphics card is not.
+  ratio = Math.min(devicePixelRatio || 1, Math.sqrt(3.7e6 / (w * h)));
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  // The pixels of a phone are so small that 80 % of them look the same. A PC monitor needs all of them.
+  game._webScreen(canvas.width, canvas.height, ratio, $('inset').offsetHeight * ratio, ratio < 1.5 ? 1 : 0.8, 0.35);
+}
+new ResizeObserver(() => wantedSize = true).observe(canvas);
+
+// ------------------------------------------------------------------ frames
+let ready = false, mostWaiting = 0;
+function frame(now) {
+  if (failed) return;
+  requestAnimationFrame(frame);
+  if (wantedSize) fitScreen();                             // here, and not in the observer: a new size clears the canvas
+  turnWithKeys(now);
+  const drawn = game._webFrame(now);
+  if (!ready) {
+    const n = game._webWaiting();
+    mostWaiting = Math.max(mostWaiting, n);
+    progress(0.85 + 0.15 * (1 - n / Math.max(mostWaiting, 1)));
+    if (drawn) {
+      ready = true;
+      performance.mark('ready');
+      play.disabled = false;
+      label.textContent = 'Play';
+      play.removeAttribute('aria-label');
+      play.focus({ focusVisible: false });
+    }
+  }
+}
+
+// ------------------------------------------------------------------ keys and mouse
+const held = new Set();
+const down = (...codes) => codes.some(c => held.has(c));
+let turnTime = 0;
+function sendKeys() {
+  let x = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), y = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown');
+  const size = Math.hypot(x, y) || 1, speed = down('ShiftLeft', 'ShiftRight') ? 0.4 : 1;
+  game._webKeys(x / size * speed, y / size * speed);
+}
+function turnWithKeys(now) {
+  const dt = Math.min(now - turnTime, 50) / 1000;
+  turnTime = now;
+  const way = down('KeyE') - down('KeyQ');
+  // From one side to the other in about one second. 0.25 of the width = 10 degrees (see Game::turnCamera).
+  if (playing && way) game._webTurn(-way * canvas.width * 0.5 * dt);
+}
+function useTouch(on) {                                    // the circle and the buttons show only for fingers
+  document.body.classList.toggle('touch', on);
+  game?._webControls(on && playing ? 1 : 0);
+}
+const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+addEventListener('keydown', e => {
+  // "code" is the place of the key, so WASD also works on a keyboard with other letters.
+  if (!playing || !GAME_KEYS.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();                                      // the space bar must not press a button of the page
+  if (e.repeat) return;
+  useTouch(false);
+  held.add(e.code);
+  if (e.code === 'Space') game._webJump();
+  sendKeys();
+});
+addEventListener('keyup', e => { if (held.delete(e.code) && game) sendKeys(); });
+
+const place = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * ratio, (e.clientY - r.top) * ratio]; };
+let turning = false;
+canvas.addEventListener('mousedown', e => {
+  if (!playing) return;
+  e.preventDefault();
+  canvas.focus();
+  useTouch(false);
+  if (e.button === 0) game._webClick(...place(e));
+  if (e.button === 2) turning = true;
+});
+addEventListener('mousemove', e => { if (turning && e.buttons & 2) game._webTurn(e.movementX * ratio); else turning = false; });
+addEventListener('mouseup', e => { if (e.button === 2) turning = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// ------------------------------------------------------------------ fingers (also a pen)
+const DOWN = 0, MOVE = 1, UP = 2, CANCEL = 3;
+function finger(type, e) {
+  if (e.pointerType === 'mouse' || !playing) return;
+  e.preventDefault();                                      // the browser must not make a mouse click from this touch
+  if (type === DOWN) { useTouch(true); canvas.setPointerCapture(e.pointerId); }
+  game._webTouch(type, e.pointerId, ...place(e));
+}
+canvas.addEventListener('pointerdown', e => finger(DOWN, e));
+canvas.addEventListener('pointermove', e => finger(MOVE, e));
+canvas.addEventListener('pointerup', e => finger(UP, e));
+canvas.addEventListener('pointercancel', e => finger(UP, e));
+// Safari on iPhones makes mouse events and zooms with a double tap, unless the page also stops these events.
+for (const t of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener(t, e => e.preventDefault(), { passive: false });
+
+// ------------------------------------------------------------------ pause
+function release() {                                       // nobody holds a key or the circle any more
+  held.clear();
+  turning = false;
+  if (game) { sendKeys(); game._webTouch(CANCEL, 0, 0, 0); }
+}
+addEventListener('blur', release);
+document.addEventListener('visibilitychange', () => {
+  release();
+  if (document.hidden) sound?.context.suspend();
+  else { sound?.context.resume(); game?._webResume(); }
+});
+// Some phones stop the sound after a call. The next touch starts it again.
+addEventListener('pointerup', () => { if (sound && sound.context.state !== 'running') sound.context.resume(); });
+
+const full = $('full');
+const canFill = document.documentElement.requestFullscreen && document.fullscreenEnabled;
+full.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+  canvas.focus();
+});
+
+play.addEventListener('click', () => {
+  start.hidden = true;
+  full.hidden = !canFill;
+  playing = true;
+  useTouch(document.body.classList.contains('touch'));    // show the circle now, if this is a touch screen
+  canvas.focus();
+  if (!sound) startSound();
+});
+
+// ------------------------------------------------------------------ start
+useTouch(matchMedia('(pointer: coarse)').matches);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics card stopped the game. Please reload the page.'); });
+
+(async () => {
+  progress(0.03);
+  game = await createGame({
+    locateFile: name => `${name}?v=b6245cdcde`,
+    workerCount: workers.length,
+    sendJob: (w, job) => workers[w].postMessage(job),
+    sendSound,
+  });
+  if (!game._webBegin()) return fail(NO_WEBGL);
+  performance.mark('people and shaders');
+  // The workers make the people while the graphics driver compiles the shaders. The first visit takes the longest:
+  // after that, the browser remembers the shaders.
+  let people = 0;
+  makePeople().then(() => people = 1);
+  for (let shaders = 0; shaders < 1 || !people; await new Promise(r => setTimeout(r, 60))) {
+    shaders = game._webShaders();
+    progress(0.1 + 0.6 * shaders + 0.1 * people);
+  }
+  performance.mark('textures');
+  workers.forEach((w, i) => w.onmessage = ({ data }) => withBytes(data.bytes, at => game._webJobDone(i, at)));
+  label.textContent = 'Preparing the street';
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r)));        // show the text before the long work
+
+  const [x, z, yaw] = (options.get('start') ?? '0.9,0.4,0.35').split(',').map(Number);
+  const seed = Number(options.get('seed')) || Math.floor(Math.random() * 2 ** 31);
+  if (!game._webInit(seed, x, z, yaw)) return fail('The graphics card could not start the game. Please try another browser.');
+  performance.mark('town');
+  progress(0.85);
+  if (options.has('luck')) game._webLuck(...options.get('luck').split(',').map(Number));
+  if (options.has('test')) window.game = game;
+  useTouch(document.body.classList.contains('touch'));
+  fitScreen();
+  requestAnimationFrame(frame);
+})().catch(e => { console.error(e); fail('The game could not load. Please reload the page, or try a new version of your browser.'); });
