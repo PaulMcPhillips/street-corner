@@ -10,7 +10,7 @@
 <meta property="og:description" content="Walk, run, climb and box your way around an endless wet British town.">
 <meta property="og:image" content="https://paulmcphillips.github.io/street-corner/preview.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314161c'/%3E%3Cpath d='M15 28V9h2v19z' fill='%23777d88'/%3E%3Ccircle cx='16' cy='8' r='4.5' fill='%23ffb765'/%3E%3C/svg%3E">
-<link rel="preload" href="game.wasm?v=1610a74115" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="game.wasm?v=9bc32ca9bb" as="fetch" type="application/wasm" crossorigin>
 <style>
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d0e12 }
@@ -59,12 +59,13 @@
 <main id="start">
   <div id="card">
     <h1>Street Corner</h1>
-    <p>A wet British town in low sun. It has no end. Follow the arrow to your first job, and watch out for thieves. You can go into every shop.</p>
+    <p>A wet British town in low sun. It has no end. Follow the arrow to your first job, and watch out for thieves. You can go into every shop, and save for a car.</p>
     <dl id="mouse">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Run. Hold <kbd>Shift</kbd> to walk, for example with something fragile</dd>
       <dt><kbd>Space</kbd></dt><dd>Jump, vault, climb. Press again in the air to flip or dive</dd>
       <dt><kbd>Left click</kbd></dt><dd>Punch</dd>
-      <dt><kbd>F</kbd></dt><dd>Take or put down things in a job, or buy in the shop</dd>
+      <dt><kbd>F</kbd></dt><dd>Take or put down things in a job, buy, or get into your car and out of it</dd>
+      <dt><kbd>In the car</kbd></dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> is the direction to drive. <kbd>Space</kbd> is the brake, and <kbd>Shift</kbd> is slow</dd>
       <dt><kbd>B</kbd></dt><dd>Open your pocket. Press a number to eat or drink</dd>
       <dt><kbd>M</kbd></dt><dd>Music on or off</dd>
       <dt><kbd>Right drag</kbd></dt><dd>Turn the camera, or use <kbd>Q</kbd> and <kbd>E</kbd></dd>
@@ -73,7 +74,8 @@
       <dt><kbd>Circle</kbd></dt><dd>Drag to move. Drag further to run</dd>
       <dt><kbd>Arrow</kbd></dt><dd>Jump, vault, climb. Press again in the air to flip or dive</dd>
       <dt><kbd>Fist</kbd></dt><dd>Punch</dd>
-      <dt><kbd>Extra button</kbd></dt><dd>Take or put down things in a job, or buy in the shop. It shows when you can use it</dd>
+      <dt><kbd>Extra button</kbd></dt><dd>Take or put down things in a job, buy, or get into your car and out of it. It shows when you can use it</dd>
+      <dt><kbd>In the car</kbd></dt><dd>Drag to where you want to go. Release the circle to stop</dd>
       <dt><kbd>Small bag</kbd></dt><dd>Open your pocket to eat or drink</dd>
       <dt><kbd>Free screen</kbd></dt><dd>Drag to turn the camera</dd>
     </dl>
@@ -82,6 +84,6 @@
     <pre id="details"></pre>
   </div>
 </main>
-<script type="module" src="main.js?v=1610a74115"></script>
+<script type="module" src="main.js?v=9bc32ca9bb"></script>
 </body>
 </html>
